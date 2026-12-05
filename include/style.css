@@ -310,7 +310,8 @@ span.inline-color {
 
     /* 导航 */
     --nav-height: 56px;
-    --nav-gap: 6px;
+    --reading-progress-height: 3px;
+    --nav-gap: var(--reading-progress-height);
 
     /* 间距 */
     --gap-between: 5px; /* main 与 copyright 的间距 */
@@ -505,10 +506,10 @@ body.line-numbers { min-height: 100vh; }
 
 #reading-progress {
     position: fixed;
-    top: calc(var(--nav-used-height, var(--nav-height)) + 2px);
+    top: var(--nav-used-height, var(--nav-height));
     left: 50%;
     width: min(1200px, calc(100% - 2 * var(--page-margin) - var(--safe-x)));
-    height: 2px;
+    height: var(--reading-progress-height);
     overflow: hidden;
     border-radius: 999px;
     transform: translateX(-50%);
@@ -520,14 +521,62 @@ body.line-numbers { min-height: 100vh; }
     display: none;
 }
 
+#reading-progress:not([hidden]) {
+    animation: reading-progress-appear 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes reading-progress-appear {
+    from {
+        opacity: 0;
+        transform: translateX(-50%) scaleY(0.45);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(-50%) scaleY(1);
+    }
+}
+
 #reading-progress-bar {
+    position: relative;
     width: 100%;
     height: 100%;
     border-radius: inherit;
-    background: linear-gradient(90deg, #3d7cff, #e33b4f);
+    background: linear-gradient(90deg, #e33b4f, #3d7cff);
     transform: scaleX(0);
     transform-origin: left center;
-    transition: transform 0.12s linear;
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), filter 0.2s ease;
+}
+
+#reading-progress-bar::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 12px;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.75));
+    opacity: 0;
+    transition: opacity 0.2s ease;
+}
+
+#reading-progress[aria-valuenow]:not([aria-valuenow="0"]) #reading-progress-bar::after {
+    opacity: 1;
+}
+
+#reading-progress[aria-valuenow="100"] #reading-progress-bar {
+    filter: brightness(1.18);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #reading-progress:not([hidden]) {
+        animation: none;
+    }
+
+    #reading-progress-bar,
+    #reading-progress-bar::after {
+        transition: none;
+    }
 }
 
 /* 主内容：流式布局，顶部紧贴导航，内部滚动 */
