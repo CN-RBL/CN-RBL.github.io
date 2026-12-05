@@ -28,315 +28,6 @@ Prism.languages.python={comment:{pattern:/(^|[^\\])#.*/,lookbehind:!0,greedy:!0}
 "undefined"!=typeof Prism&&"undefined"!=typeof document&&document.querySelector&&Prism.plugins.toolbar.registerButton("download-file",(function(t){var e=t.element.parentNode;if(e&&/pre/i.test(e.nodeName)&&e.hasAttribute("data-src")&&e.hasAttribute("data-download-link")){var n=e.getAttribute("data-src"),a=document.createElement("a");return a.textContent=e.getAttribute("data-download-link-label")||"Download",a.setAttribute("download",""),a.href=n,a}}));
 /* #endregion */
 
-/* #region */
-/**
- * MIT 协议提示弹窗（非强制版）
- * - 首次访问时展示一次，仅作告知用途
- * - 点击"我知道了"、按 ESC 或点击遮罩即可关闭，不阻止任何操作
- * - 状态保存在 localStorage 中，关闭后不再显示
- */
-(function() {
-    'use strict';
-
-    var STORAGE_KEY = 'licenseNoticeClosed';
-
-    function hasClosed() {
-        try {
-            return localStorage.getItem(STORAGE_KEY) === 'true';
-        } catch (error) {
-            return false;
-        }
-    }
-
-    function saveClosed() {
-        try {
-            localStorage.setItem(STORAGE_KEY, 'true');
-        } catch (error) {
-            // 浏览器隐私模式下忽略：每次访问都会提示（不影响使用）
-        }
-    }
-
-    // ========== 动态注入样式（统一使用站点主题变量） ==========
-    function injectStyles() {
-        if (document.getElementById('licenseModalStyles')) {
-            return;
-        }
-        var style = document.createElement('style');
-        style.id = 'licenseModalStyles';
-        style.textContent = `
-            /* ===== 遮罩层 ===== */
-            .license-overlay {
-                position: fixed;
-                top: 0;
-                left: 0;
-                width: 100%;
-                height: 100%;
-                background: rgba(0, 0, 0, 0.45);
-                -webkit-backdrop-filter: blur(3px);
-                backdrop-filter: blur(3px);
-                display: none;
-                justify-content: center;
-                align-items: center;
-                z-index: 99999;
-                padding: 20px;
-            }
-            .license-overlay.active {
-                display: flex;
-            }
-
-            /* ===== 弹窗卡片 ===== */
-            .license-modal {
-                background: var(--license-card-bg, rgba(12, 16, 20, 0.42));
-                -webkit-backdrop-filter: blur(14px);
-                backdrop-filter: blur(14px);
-                border-radius: 28px;
-                width: 100%;
-                max-width: 560px;
-                padding: 32px 28px 28px;
-                box-shadow: 0 40px 80px var(--panel-shadow, rgba(0, 0, 0, 0.45));
-                border: 1px solid var(--license-border, rgba(255, 255, 255, 0.1));
-                box-sizing: border-box;
-                animation: licenseFadeIn 0.35s ease-out;
-                max-height: 90vh;
-                display: flex;
-                flex-direction: column;
-            }
-            @keyframes licenseFadeIn {
-                from { opacity: 0; transform: scale(0.94) translateY(20px); }
-                to   { opacity: 1; transform: scale(1) translateY(0); }
-            }
-
-            /* ===== 头部 ===== */
-            .license-modal-header {
-                display: flex;
-                flex-direction: column;
-                align-items: center;
-                text-align: center;
-                margin-bottom: 12px;
-            }
-            .license-modal-header .icon {
-                font-size: 40px;
-                line-height: 1;
-                margin-bottom: 4px;
-            }
-            .license-modal-header h2 {
-                font-size: 24px;
-                font-weight: 700;
-                color: var(--panel-text, #e0e0e0);
-                margin: 0;
-                line-height: 1.2;
-                font-family: var(--mono-font, "JetBrains Mono", monospace);
-            }
-            .license-modal-header .sub {
-                font-size: 14px;
-                color: var(--license-muted, #999999);
-                margin-top: 4px;
-                font-family: var(--tahoma-font, Tahoma, sans-serif);
-            }
-
-            /* ===== 协议文本（可滚动，阅读与否由访客自行决定） ===== */
-            .license-text {
-                background: var(--license-text-bg, rgba(0, 0, 0, 0.35));
-                -webkit-backdrop-filter: blur(4px);
-                backdrop-filter: blur(4px);
-                border-radius: 16px;
-                padding: 18px 20px;
-                max-height: 260px;
-                overflow-y: auto;
-                border: 1px solid var(--license-border, rgba(255, 255, 255, 0.08));
-                font-size: 14px;
-                line-height: 1.8;
-                color: var(--license-text, #cccccc);
-                text-align: left;
-                margin-bottom: 16px;
-                font-family: var(--tahoma-font, Tahoma, sans-serif);
-            }
-            .license-text::-webkit-scrollbar { width: 8px; height: 8px; }
-            .license-text::-webkit-scrollbar-track { background: rgba(255,255,255,0.02); border-radius: 4px; }
-            .license-text::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.10); border-radius: 4px; }
-            .license-text { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.10) rgba(255,255,255,0.02); }
-            .license-text h1, .license-text h2, .license-text h3 {
-                color: var(--panel-text, #e0e0e0);
-                margin-top: 12px;
-                margin-bottom: 6px;
-                font-family: var(--mono-font, "JetBrains Mono", monospace);
-            }
-            .license-text h1:first-child,
-            .license-text h2:first-child,
-            .license-text h3:first-child {
-                margin-top: 0;
-            }
-            .license-text p { margin-bottom: 8px; }
-
-            /* ===== 按钮 ===== */
-            .license-actions {
-                display: flex;
-                gap: 14px;
-            }
-            .license-btn-close {
-                flex: 1;
-                padding: 14px 0;
-                border-radius: 16px;
-                font-size: 17px;
-                font-weight: 600;
-                cursor: pointer;
-                transition: transform 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
-                display: flex;
-                justify-content: center;
-                align-items: center;
-                gap: 6px;
-                font-family: var(--mono-font, "JetBrains Mono", monospace);
-                background: var(--panel-accent, #2b6cb0);
-                color: var(--license-button-text, #ffffff);
-                border: 1px solid var(--panel-accent, #2b6cb0);
-                box-shadow: 0 4px 14px rgba(43, 108, 176, 0.30);
-                -webkit-appearance: none;
-                appearance: none;
-            }
-            .license-btn-close:hover {
-                background: var(--panel-accent-strong, #1a4f8b);
-                transform: translateY(-2px);
-                box-shadow: 0 8px 24px rgba(43, 108, 176, 0.45);
-            }
-            .license-btn-close:active { transform: scale(0.97); }
-            .license-btn-close:focus-visible {
-                outline: 2px solid var(--panel-accent, #2b6cb0);
-                outline-offset: 2px;
-            }
-
-            @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-                .license-overlay { background: rgba(10, 12, 16, 0.92); backdrop-filter: none; -webkit-backdrop-filter: none; }
-                .license-modal { background: rgba(10, 12, 16, 0.92); backdrop-filter: none; -webkit-backdrop-filter: none; }
-            }
-
-            /* ===== 响应式 ===== */
-            @media (max-width: 640px) {
-                .license-modal { padding: 24px 16px 20px; }
-                .license-modal-header h2 { font-size: 21px; }
-                .license-text { max-height: 180px; font-size: 13px; padding: 14px 16px; }
-            }
-            @media (max-width: 400px) {
-                .license-modal { padding: 18px 12px 16px; }
-                .license-text { max-height: 150px; font-size: 12px; padding: 12px 14px; }
-                .license-btn-close { font-size: 15px; padding: 12px 0; }
-            }
-
-            @media (prefers-reduced-motion: reduce) {
-                .license-modal { animation: none; }
-            }
-        `;
-        document.head.appendChild(style);
-    }
-
-    // ========== 构建 DOM ==========
-    function buildModal() {
-        var overlay = document.createElement('div');
-        overlay.className = 'license-overlay';
-        overlay.id = 'licenseOverlay';
-
-        var modal = document.createElement('div');
-        modal.className = 'license-modal';
-        modal.setAttribute('role', 'dialog');
-        modal.setAttribute('aria-modal', 'true');
-        modal.setAttribute('aria-label', 'MIT 协议说明');
-
-        var header = document.createElement('div');
-        header.className = 'license-modal-header';
-        header.innerHTML =
-            '<span class="icon" aria-hidden="true">📄</span>' +
-            '<h2>关于本站的协议</h2>' +
-            '<div class="sub">本站基于 MIT 协议开放，仅供了解，无需强制同意</div>';
-        modal.appendChild(header);
-
-        var textDiv = document.createElement('div');
-        textDiv.className = 'license-text';
-        textDiv.id = 'licenseText';
-        textDiv.tabIndex = 0;
-        textDiv.innerHTML = CONFIG.licenseHTML;
-        modal.appendChild(textDiv);
-
-        var actions = document.createElement('div');
-        actions.className = 'license-actions';
-        var closeBtn = document.createElement('button');
-        closeBtn.className = 'license-btn-close';
-        closeBtn.id = 'licenseBtnClose';
-        closeBtn.type = 'button';
-        closeBtn.textContent = '👍 我知道了，继续访问！';
-        actions.appendChild(closeBtn);
-
-        modal.appendChild(actions);
-        overlay.appendChild(modal);
-        document.body.appendChild(overlay);
-
-        return { overlay: overlay, closeBtn: closeBtn };
-    }
-
-    // ========== 初始化 ==========
-    function init() {
-        if (hasClosed()) {
-            return; // 已关闭过，不再显示
-        }
-
-        injectStyles();
-        var parts = buildModal();
-        parts.overlay.classList.add('active');
-
-        function close() {
-            saveClosed();
-            parts.overlay.classList.remove('active');
-            // 延迟移除 DOM，让淡出动画有机会执行（当前无淡出动画则立即清理亦可）
-            setTimeout(function () {
-                if (parts.overlay.parentNode) {
-                    parts.overlay.parentNode.removeChild(parts.overlay);
-                }
-            }, 300);
-            document.removeEventListener('keydown', onKeydown);
-        }
-
-        function onKeydown(e) {
-            if (e.key === 'Escape') {
-                close();
-            }
-        }
-
-        parts.closeBtn.addEventListener('click', close);
-        // 点击遮罩空白处也可关闭（非强制）
-        parts.overlay.addEventListener('click', function (e) {
-            if (e.target === parts.overlay) {
-                close();
-            }
-        });
-        document.addEventListener('keydown', onKeydown);
-
-        console.log('MIT 协议提示弹窗已加载（非强制模式）');
-    }
-
-    // ========== 协议内容 ==========
-    var CONFIG = {
-        licenseHTML:
-            '<h1>MIT 协议（The MIT License）</h1>' +
-            '<h2>中文</h2>' +
-            '<p>版权所有 © 2026 RBL</p>' +
-            '<p>特此免费授予任何获得本软件及相关文档文件（“软件”）副本的人使用该软件的权利，包括不限于使用、复制、修改、合并、发布、分发、再许可和/或销售该软件的副本，并允许向其提供软件的人在遵守以下条件的前提下如此行事：</p>' +
-            '<p>上述版权声明和本许可声明应包含在软件的所有副本或主要部分中。</p>' +
-            '<p>该软件按“原样”提供，不附带任何形式的明示或暗示的保证。在任何情况下，作者或版权持有人均不对因使用该软件而引起的任何索赔、损害或其他责任承担责任。</p>' +
-            '<h2>English</h2>' +
-            '<p>Copyright © 2026 RBL</p>' +
-            '<p>Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the “Software”), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:</p>' +
-            '<p>The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.</p>' +
-            '<p>THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.</p>'
-    };
-
-    // 页面加载完成后执行
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', init);
-    } else {
-        init();
-    }
-
-})();
-/* #endregion */
-
 /* 回到顶部按钮：根据页面布局选择 #main 或 window 作为滚动容器 */
 (function () {
 	'use strict';
@@ -344,7 +35,6 @@ Prism.languages.python={comment:{pattern:/(^|[^\\])#.*/,lookbehind:!0,greedy:!0}
 	function initBackToTop() {
 		var main = document.getElementById('main');
 		var nav = document.getElementById('topnav');
-		var spacer = document.getElementById('nav-spacer');
 		var copyright = document.getElementById('copyright');
 		if (!main || document.getElementById('back-to-top')) {
 			return;
@@ -352,16 +42,34 @@ Prism.languages.python={comment:{pattern:/(^|[^\\])#.*/,lookbehind:!0,greedy:!0}
 
 		function syncNavSpacer() {
 			var navHeight = nav ? nav.offsetHeight : 56;
+			var navGap = parseFloat(window.getComputedStyle(document.documentElement).getPropertyValue('--nav-gap')) || 0;
 			var copyrightHeight = copyright ? copyright.offsetHeight : 0;
-			if (nav && spacer) {
-				spacer.style.height = navHeight + 'px';
-			}
+			var viewportHeight = window.visualViewport ? window.visualViewport.height : window.innerHeight;
 			if (document.documentElement.style.setProperty) {
 				document.documentElement.style.setProperty('--nav-used-height', navHeight + 'px');
 				document.documentElement.style.setProperty('--copyright-used-height', copyrightHeight + 'px');
 			}
-			main.style.maxHeight = Math.max(120, window.innerHeight - navHeight - copyrightHeight - 5) + 'px';
+			main.style.maxHeight = Math.max(120, viewportHeight - navHeight - navGap - copyrightHeight - 5) + 'px';
+			if (button) {
+				var mainRect = main.getBoundingClientRect();
+				var rightGutter = window.innerWidth - mainRect.right;
+				button.style.right = Math.max(4, rightGutter - button.offsetWidth - 8) + 'px';
+				button.style.bottom = Math.max(8, window.innerHeight - mainRect.bottom + 8) + 'px';
+			}
 		}
+
+		var progress = document.createElement('div');
+		progress.id = 'reading-progress';
+		progress.setAttribute('role', 'progressbar');
+		progress.setAttribute('aria-label', '文章阅读进度');
+		progress.setAttribute('aria-valuemin', '0');
+		progress.setAttribute('aria-valuemax', '100');
+		progress.setAttribute('aria-valuenow', '0');
+		progress.hidden = true;
+		var progressBar = document.createElement('div');
+		progressBar.id = 'reading-progress-bar';
+		progress.appendChild(progressBar);
+		document.body.appendChild(progress);
 
 		var button = document.createElement('button');
 		button.id = 'back-to-top';
@@ -377,6 +85,14 @@ Prism.languages.python={comment:{pattern:/(^|[^\\])#.*/,lookbehind:!0,greedy:!0}
 
 		function updateVisibility() {
 			button.classList.toggle('is-visible', getScrollTop() > 160);
+			var scrollableHeight = main.scrollHeight - main.clientHeight;
+			var isScrollable = scrollableHeight > 1;
+			var progressValue = isScrollable
+				? Math.min(100, Math.round(main.scrollTop / scrollableHeight * 100))
+				: 0;
+			progress.hidden = !isScrollable;
+			progress.setAttribute('aria-valuenow', String(progressValue));
+			progressBar.style.transform = 'scaleX(' + progressValue / 100 + ')';
 		}
 
 		button.addEventListener('click', function () {
@@ -405,11 +121,39 @@ Prism.languages.python={comment:{pattern:/(^|[^\\])#.*/,lookbehind:!0,greedy:!0}
 			});
 		}
 
-		main.addEventListener('scroll', scheduleVisibilityUpdate, { passive: true });
+		var scrollbarHideTimer;
+		main.addEventListener('scroll', function () {
+			main.classList.add('is-scrolling');
+			window.clearTimeout(scrollbarHideTimer);
+			scrollbarHideTimer = window.setTimeout(function () {
+				main.classList.remove('is-scrolling');
+			}, 2000);
+			scheduleVisibilityUpdate();
+		}, { passive: true });
+		main.addEventListener('load', scheduleVisibilityUpdate, true);
 		window.addEventListener('resize', function () {
 			syncNavSpacer();
 			scheduleVisibilityUpdate();
 		});
+		if (typeof ResizeObserver === 'function') {
+			var layoutObserver = new ResizeObserver(function () {
+				syncNavSpacer();
+				scheduleVisibilityUpdate();
+			});
+			if (nav) {
+				layoutObserver.observe(nav);
+			}
+			if (copyright) {
+				layoutObserver.observe(copyright);
+			}
+			layoutObserver.observe(main);
+		}
+		if (window.visualViewport) {
+			window.visualViewport.addEventListener('resize', function () {
+				syncNavSpacer();
+				scheduleVisibilityUpdate();
+			}, { passive: true });
+		}
 		syncNavSpacer();
 		updateVisibility();
 	}
@@ -419,5 +163,22 @@ Prism.languages.python={comment:{pattern:/(^|[^\\])#.*/,lookbehind:!0,greedy:!0}
 	} else {
 		initBackToTop();
 	}
+})();
+
+(function () {
+	'use strict';
+
+	var originalTitle = document.title;
+	var titleTimer;
+
+	document.addEventListener('visibilitychange', function () {
+		window.clearTimeout(titleTimer);
+		var isHidden = document.hidden;
+		titleTimer = window.setTimeout(function () {
+			if (document.hidden === isHidden) {
+				document.title = (isHidden ? '别走啊！ ' : '欢迎回来！ ') + originalTitle;
+			}
+		}, 1000);
+	});
 })();
 
